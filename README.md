@@ -94,4 +94,135 @@ Image → Resize 64×64 → Feature extraction (HOG + LBP + Colour + Hu)
 
 ### 2.2 Dimensionality reduction
 Features are standardised, then **PCA** keeps the 417 principal components that
-explain 95% of the variance, cutting the dimensions by 79%. Scaling and
+explain 95% of the variance, cutting the dimensions by 79%. Scaling and PCA are
+fitted inside every cross-validation fold, so no information leaks from
+validation data.
+
+### 2.3 Algorithms and hyperparameter tuning
+Each algorithm is tuned with **GridSearchCV using 5-fold stratified cross-validation**:
+
+| Algorithm | Hyperparameters searched | Best setting |
+|---|---|---|
+| Gaussian Naive Bayes | var_smoothing | 1e-9 |
+| K-Nearest Neighbours | k = 1–9, weights | k = 9, uniform |
+| Decision Tree | max_depth, min_samples_leaf, criterion | depth 10, leaf 3, entropy |
+| Random Forest | n_estimators, max_features | 500 trees, sqrt |
+| Logistic Regression | C | 0.001 |
+| SVM (RBF kernel) | C, gamma | C = 10, gamma = 1e-4 |
+| XGBoost | max_depth, learning_rate | depth 3, lr 0.3 |
+
+### 2.4 Ensemble
+A **soft-voting ensemble** averages the predicted probabilities of the three
+best models on the validation set: SVM, Logistic Regression and Random Forest.
+
+## 3. Results
+
+### 3.1 Algorithm comparison (held-out test set, 310 images)
+
+| Model | 5-fold CV accuracy | Test accuracy | Test macro F1 |
+|---|---|---|---|
+| Decision Tree | 52.2% ± 2.3 | 51.3% | 0.515 |
+| Gaussian Naive Bayes | 62.3% ± 1.5 | 60.3% | 0.606 |
+| Random Forest | 77.7% ± 1.9 | 73.9% | 0.735 |
+| XGBoost | 77.5% ± 1.1 | 75.5% | 0.750 |
+| K-Nearest Neighbours | 77.2% ± 1.3 | 77.1% | 0.775 |
+| Logistic Regression | 86.0% ± 1.6 | 84.8% | 0.849 |
+| Soft-Voting Ensemble | – | 90.3% | 0.904 |
+| **SVM (RBF kernel), final model** | **90.3% ± 2.0** | **91.3%** | **0.913** |
+
+**The SVM with an RBF kernel is the best model, at 91.3% test accuracy.** It
+suits this problem because the PCA features are high-dimensional and the
+classes are separated by curved boundaries, which the RBF kernel handles well.
+Single decision trees overfit the 417 PCA dimensions. Random Forest and
+XGBoost improve on them but still trail the margin-based models. The ensemble
+does not beat the SVM alone, because its weaker members pull the average
+down.
+
+### 3.2 Feature engineering study (SVM, 5-fold CV)
+
+| Features used | Length | CV accuracy |
+|---|---|---|
+| Hu moments only | 7 | 14.6% |
+| Colour histogram only | 32 | 13.7% |
+| LBP only | 160 | 71.5% |
+| HOG only | 1,764 | 89.2% |
+| HOG + LBP | 1,924 | 90.2% |
+| All features | 1,963 | 90.3% |
+
+HOG carries most of the information, because gestures differ mainly in finger
+shape. LBP adds about 1 point. Colour and Hu moments alone are near chance
+(10%), because every class has the same skin colour and similar overall
+silhouettes.
+
+### 3.3 Errors
+The SVM is perfect or nearly perfect on 0, 1, 5 and 9. Most of its mistakes
+are between **6, 7 and 8**: these signs all use three raised fingers and differ
+only in which finger touches the thumb.
+
+### 3.4 Figures (`outputs/`)
+- `dataset_examples.png`: one image per class
+- `hog_visualisation.png`: an image and its HOG features
+- `pca_variance.png`: PCA cumulative explained variance
+- `feature_study.png`: accuracy by feature group
+- `cross_validation.png`: 5-fold CV scores for every algorithm
+- `model_comparison.png`: test accuracy for every algorithm
+- `confusion_matrix.png`: SVM test confusion matrix
+- `sample_predictions.png`: example predictions
+- `classification_report.txt`, `test_results.json`, `training_results.json`: all numbers
+
+## 4. How to run
+
+```bash
+pip install -r requirements.txt
+cd src
+python data.py               # 1. dataset statistics and split sizes
+python extract_features.py   # 2. extract HOG / LBP / colour / Hu features (about 10 s)
+python train.py              # 3. GridSearchCV for 7 algorithms + ensemble (about 6 min)
+python feature_study.py      # 4. feature ablation and PCA analysis (about 1 min)
+python evaluate.py           # 5. test-set metrics and all figures
+python predict.py ../data/Sign-Language-Digits-Dataset/Examples/example_3.JPG
+python webcam_demo.py        # live demo (needs a webcam), press q to quit
+```
+
+Trained models are already saved in `models/`, so steps 3 and 4 are optional.
+`evaluate.py`, `predict.py` and `webcam_demo.py` work straight away.
+
+## 5. Project structure
+
+```
+GestureNet/
+├── data/Sign-Language-Digits-Dataset/   dataset (Apache 2.0)
+├── models/                              trained models (.joblib), final_model = SVM
+├── outputs/                             features, metrics, figures
+├── src/
+│   ├── config.py            paths, settings, gesture → command map
+│   ├── data.py              loading, preprocessing, stratified split
+│   ├── features.py          HOG, LBP, colour histogram, Hu moments
+│   ├── extract_features.py  extracts and caches features
+│   ├── models.py            7 algorithms + hyperparameter grids
+│   ├── train.py             GridSearchCV, ensemble, saving models
+│   ├── feature_study.py     feature ablation + PCA analysis
+│   ├── evaluate.py          test metrics and figures
+│   ├── predict.py           classify a single image
+│   └── webcam_demo.py       real-time HCI demo
+├── requirements.txt
+└── README.md
+```
+
+## 6. Limitations and future work
+
+- **Controlled backgrounds.** All images were taken against plain light
+  backgrounds, so accuracy drops with cluttered backgrounds or poor lighting.
+  Segmenting the hand with skin-colour thresholding before extracting features
+  would help.
+- **Similar gestures.** Gestures 6, 7 and 8 are easily confused. Features
+  focused on fingertip positions, such as contour convexity defects, could
+  separate them better.
+- **Possible participant overlap.** The file names do not identify
+  participants, so the same person can appear in both training and test data.
+  Accuracy on completely new users may be lower.
+- **Static gestures only.** Dynamic gestures such as swipes would need features
+  computed over a sequence of frames.
+- **Data augmentation.** Adding rotated and shifted copies of the training
+  images improved SVM validation accuracy by about 1 point in our tests. It was
+  left out to keep training fast.
