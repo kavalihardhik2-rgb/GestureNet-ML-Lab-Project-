@@ -3,6 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "Sign-Language-Digits-Dataset" / "Dataset"
+CUSTOM_DATA_DIR = ROOT / "data" / "custom"
 OUT_DIR = ROOT / "outputs"
 MODEL_DIR = ROOT / "models"
 
