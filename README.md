@@ -46,6 +46,35 @@ with a fixed random seed of 42. Hyperparameters are chosen by cross-validation
 on the training set, the validation set is used to pick the final model, and
 the test set is used only once, for the final scores.
 
+
+### Dataset preview
+
+| 0 | 1 | 2 | 3 | 4 |
+|:-:|:-:|:-:|:-:|:-:|
+| <img src="data/Sign-Language-Digits-Dataset/Examples/example_0.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_1.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_2.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_3.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_4.JPG" width="100"> |
+
+| 5 | 6 | 7 | 8 | 9 |
+|:-:|:-:|:-:|:-:|:-:|
+| <img src="data/Sign-Language-Digits-Dataset/Examples/example_5.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_6.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_7.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_8.JPG" width="100"> | <img src="data/Sign-Language-Digits-Dataset/Examples/example_9.JPG" width="100"> |
+
+### Gestures and their commands
+
+| Class | Hand sign | Mapped HCI command |
+|---|---|---|
+| 0 | Fingertips touch the thumb ("O" shape) | Pause / Stop |
+| 1 | Index finger up | Select / Click |
+| 2 | Index + middle finger ("V") | Scroll up |
+| 3 | Thumb + index + middle finger | Scroll down |
+| 4 | Four fingers up, thumb folded | Volume up |
+| 5 | Open palm, all fingers spread | Play / Resume |
+| 6 | Thumb touches the little finger | Volume down |
+| 7 | Thumb touches the ring finger | Next track / slide |
+| 8 | Thumb touches the middle finger | Previous track / slide |
+| 9 | Thumb touches the index finger | Screenshot |
+
+Show your hand the way these example images do when you use the webcam demo.
+The command mapping is defined in `src/config.py`; change it to suit your application.
+
 ## 2. Methodology
 
 ```
