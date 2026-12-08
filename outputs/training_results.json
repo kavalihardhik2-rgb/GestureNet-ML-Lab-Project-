@@ -1,0 +1,136 @@
+{
+  "Gaussian Naive Bayes": {
+    "best_params": {
+      "var_smoothing": 1e-09
+    },
+    "cv_mean": 0.6227,
+    "cv_std": 0.0145,
+    "cv_folds": [
+      0.6194,
+      0.6401,
+      0.5972,
+      0.625,
+      0.6319
+    ],
+    "val_accuracy": 0.671,
+    "pca_components": 417,
+    "tuning_seconds": 15.0
+  },
+  "K-Nearest Neighbours": {
+    "best_params": {
+      "n_neighbors": 9,
+      "weights": "uniform"
+    },
+    "cv_mean": 0.7718,
+    "cv_std": 0.013,
+    "cv_folds": [
+      0.782,
+      0.7751,
+      0.7465,
+      0.7812,
+      0.7743
+    ],
+    "val_accuracy": 0.8226,
+    "pca_components": 417,
+    "tuning_seconds": 29.4
+  },
+  "Decision Tree": {
+    "best_params": {
+      "criterion": "entropy",
+      "max_depth": 10,
+      "min_samples_leaf": 3
+    },
+    "cv_mean": 0.5215,
+    "cv_std": 0.0226,
+    "cv_folds": [
+      0.4844,
+      0.519,
+      0.5556,
+      0.5243,
+      0.5243
+    ],
+    "val_accuracy": 0.5839,
+    "pca_components": 417,
+    "tuning_seconds": 52.5
+  },
+  "Random Forest": {
+    "best_params": {
+      "max_features": "sqrt",
+      "n_estimators": 500
+    },
+    "cv_mean": 0.7774,
+    "cv_std": 0.0187,
+    "cv_folds": [
+      0.7751,
+      0.7855,
+      0.7847,
+      0.7986,
+      0.7431
+    ],
+    "val_accuracy": 0.8258,
+    "pca_components": 417,
+    "tuning_seconds": 34.9
+  },
+  "Logistic Regression": {
+    "best_params": {
+      "C": 0.001
+    },
+    "cv_mean": 0.8599,
+    "cv_std": 0.0155,
+    "cv_folds": [
+      0.8512,
+      0.8789,
+      0.8438,
+      0.8472,
+      0.8785
+    ],
+    "val_accuracy": 0.8871,
+    "pca_components": 417,
+    "tuning_seconds": 20.8
+  },
+  "SVM (RBF kernel)": {
+    "best_params": {
+      "C": 10,
+      "gamma": 0.0001
+    },
+    "cv_mean": 0.9029,
+    "cv_std": 0.0203,
+    "cv_folds": [
+      0.8927,
+      0.9066,
+      0.8889,
+      0.8854,
+      0.941
+    ],
+    "val_accuracy": 0.9129,
+    "pca_components": 417,
+    "tuning_seconds": 52.4
+  },
+  "XGBoost": {
+    "best_params": {
+      "learning_rate": 0.3,
+      "max_depth": 3
+    },
+    "cv_mean": 0.7753,
+    "cv_std": 0.0106,
+    "cv_folds": [
+      0.7716,
+      0.7751,
+      0.7639,
+      0.7708,
+      0.7951
+    ],
+    "val_accuracy": 0.8194,
+    "pca_components": 417,
+    "tuning_seconds": 111.1
+  },
+  "Soft-Voting Ensemble": {
+    "members": [
+      "SVM (RBF kernel)",
+      "Logistic Regression",
+      "Random Forest"
+    ],
+    "val_accuracy": 0.9032
+  },
+  "_final_model": "SVM (RBF kernel)"
+}

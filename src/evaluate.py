@@ -1,42 +1,66 @@
-"""Evaluate the trained GestureNet on the held-out test set and make figures."""
+"""Step 5: final evaluation on the held-out test set, plus all report figures."""
 import json
-import os
 
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-
+import joblib
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import (accuracy_score, classification_report,
-                             confusion_matrix, f1_score)
-from tensorflow import keras
+                             confusion_matrix, f1_score, precision_score, recall_score)
 
-from config import GESTURE_ACTIONS, MODEL_DIR, OUT_DIR
+import models  # noqa: F401  (silences a harmless scikit-learn FutureWarning)
+from config import MODEL_DIR, OUT_DIR
 from data import load_dataset, split_dataset
+from train import load_split
 
 plt.rcParams.update({"figure.dpi": 130, "font.size": 10,
                      "axes.spines.top": False, "axes.spines.right": False})
-INK, MUTED, BLUE, ORANGE = "#1f2328", "#6e7781", "#2563eb", "#ea7317"
+INK, MUTED, BLUE, GREY = "#1f2328", "#6e7781", "#2563eb", "#9ca3af"
+FILE_NAMES = {
+    "Gaussian Naive Bayes": "gaussian_naive_bayes", "K-Nearest Neighbours": "k-nearest_neighbours",
+    "Decision Tree": "decision_tree", "Random Forest": "random_forest",
+    "Logistic Regression": "logistic_regression", "SVM (RBF kernel)": "svm",
+    "XGBoost": "xgboost", "Soft-Voting Ensemble": "ensemble",
+}
 
 
-def plot_history(history):
-    ep = np.arange(1, len(history["loss"]) + 1)
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
-    for ax, key, title in [(axes[0], "accuracy", "Accuracy"), (axes[1], "loss", "Loss")]:
-        ax.plot(ep, history[key], color=BLUE, lw=2, label="Train")
-        ax.plot(ep, history["val_" + key], color=ORANGE, lw=2, label="Validation")
-        ax.set_title(title, color=INK, loc="left", fontweight="bold")
-        ax.set_xlabel("Epoch", color=MUTED)
-        ax.grid(alpha=0.25)
-        ax.legend(frameon=False)
+def save(fig, name):
     fig.tight_layout()
-    fig.savefig(OUT_DIR / "training_curves.png")
+    fig.savefig(OUT_DIR / name)
     plt.close(fig)
 
 
-def plot_confusion(cm):
-    fig, ax = plt.subplots(figsize=(5.6, 5))
+def plot_model_comparison(test):
+    names = sorted(test, key=lambda n: test[n]["accuracy"])
+    accs = [test[n]["accuracy"] * 100 for n in names]
+    best = max(test, key=lambda n: test[n]["accuracy"])
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    bars = ax.barh(names, accs, color=[BLUE if n == best else GREY for n in names], height=0.6)
+    for b, a in zip(bars, accs):
+        ax.text(b.get_width() + 0.6, b.get_y() + b.get_height() / 2, f"{a:.1f}%",
+                va="center", fontsize=9, color=INK)
+    ax.set_xlim(0, 105)
+    ax.set_xlabel("Test accuracy (%)", color=MUTED)
+    ax.set_title("ML algorithms compared on the held-out test set", loc="left",
+                 fontweight="bold", color=INK)
+    save(fig, "model_comparison.png")
+
+
+def plot_cv(train_res):
+    names = [n for n in train_res if isinstance(train_res[n], dict) and "cv_folds" in train_res[n]]
+    names = sorted(names, key=lambda n: train_res[n]["cv_mean"])
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    ax.boxplot([np.array(train_res[n]["cv_folds"]) * 100 for n in names], vert=False, widths=0.5)  # horizontal boxes
+    ax.set_yticks(range(1, len(names) + 1), names)
+    ax.set_xlabel("5-fold cross-validation accuracy (%)", color=MUTED)
+    ax.set_title("Cross-validation scores of the tuned models", loc="left",
+                 fontweight="bold", color=INK)
+    save(fig, "cross_validation.png")
+
+
+def plot_confusion(cm, title, name):
+    fig, ax = plt.subplots(figsize=(5.4, 4.9))
     ax.imshow(cm, cmap="Blues")
     for i in range(cm.shape[0]):
         for j in range(cm.shape[1]):
@@ -45,87 +69,119 @@ def plot_confusion(cm):
     ax.set_xticks(range(10)); ax.set_yticks(range(10))
     ax.set_xlabel("Predicted gesture", color=MUTED)
     ax.set_ylabel("True gesture", color=MUTED)
-    ax.set_title("GestureNet — test confusion matrix", color=INK, loc="left", fontweight="bold")
-    fig.tight_layout()
-    fig.savefig(OUT_DIR / "confusion_matrix.png")
-    plt.close(fig)
+    ax.set_title(title, loc="left", fontweight="bold", color=INK)
+    save(fig, name)
 
 
-def plot_samples(X, y, pred, probs, n=12):
-    rng = np.random.default_rng(0)
-    idx = rng.choice(len(X), n, replace=False)
-    fig, axes = plt.subplots(2, n // 2, figsize=(12, 4.6))
+def plot_feature_study():
+    path = OUT_DIR / "feature_study.json"
+    if not path.exists():
+        return
+    fs = json.loads(path.read_text())
+    names = [n for n in fs if not n.startswith("_")]
+    fig, ax = plt.subplots(figsize=(7.5, 3.4))
+    accs = [fs[n]["cv_mean"] * 100 for n in names]
+    bars = ax.barh(names, accs, xerr=[fs[n]["cv_std"] * 100 for n in names],
+                   color=[BLUE if n == "All features" else GREY for n in names], height=0.6)
+    for b, a, n in zip(bars, accs, names):
+        ax.text(b.get_width() + fs[n]["cv_std"] * 100 + 1.5, b.get_y() + b.get_height() / 2,
+                f"{a:.1f}%  ({fs[n]['dims']} features)", va="center", fontsize=8.5, color=INK)
+    ax.set_xlim(0, 118)
+    ax.set_xlabel("SVM 5-fold CV accuracy (%)", color=MUTED)
+    ax.set_title("Feature engineering study: which features matter?", loc="left",
+                 fontweight="bold", color=INK)
+    save(fig, "feature_study.png")
+
+    pca = fs["_pca"]
+    cum = np.array(pca["cumulative_variance"]) * 100
+    fig, ax = plt.subplots(figsize=(6.5, 3.4))
+    ax.plot(np.arange(1, len(cum) + 1), cum, color=BLUE, lw=2)
+    ax.axhline(95, color=MUTED, ls="--", lw=1)
+    ax.axvline(pca["components_95"], color=MUTED, ls="--", lw=1)
+    ax.text(pca["components_95"] + 8, 60,
+            f"{pca['components_95']} components\nkeep 95% variance\n(from {pca['original_dims']} features)",
+            fontsize=9, color=INK)
+    ax.set_xlabel("Number of principal components", color=MUTED)
+    ax.set_ylabel("Cumulative variance (%)", color=MUTED)
+    ax.set_title("PCA dimensionality reduction", loc="left", fontweight="bold", color=INK)
+    ax.grid(alpha=0.25)
+    save(fig, "pca_variance.png")
+
+
+def plot_samples(X, y, pred, n=12):
+    idx = np.random.default_rng(0).choice(len(X), n, replace=False)
+    fig, axes = plt.subplots(2, n // 2, figsize=(12, 4.4))
     for ax, i in zip(axes.ravel(), idx):
         ax.imshow(X[i]); ax.axis("off")
-        ok = pred[i] == y[i]
-        ax.set_title(f"true {y[i]} / pred {pred[i]}\n{probs[i].max():.0%}",
-                     fontsize=9, color="#15803d" if ok else "#b91c1c")
-    fig.suptitle("Sample test predictions", color=INK, fontweight="bold", x=0.02, ha="left")
-    fig.tight_layout()
-    fig.savefig(OUT_DIR / "sample_predictions.png")
-    plt.close(fig)
+        ax.set_title(f"true {y[i]} / pred {pred[i]}", fontsize=9,
+                     color="#15803d" if pred[i] == y[i] else "#b91c1c")
+    fig.suptitle("Sample test predictions (final model)", x=0.02, ha="left",
+                 fontweight="bold", color=INK)
+    save(fig, "sample_predictions.png")
 
 
-def plot_dataset_overview(X, y):
+def plot_dataset_examples(X, y):
     fig, axes = plt.subplots(1, 10, figsize=(13, 1.9))
     for c, ax in enumerate(axes):
         ax.imshow(X[np.where(y == c)[0][0]]); ax.axis("off")
         ax.set_title(f"class {c}", fontsize=9, color=INK)
-    fig.tight_layout()
-    fig.savefig(OUT_DIR / "dataset_examples.png")
-    plt.close(fig)
+    save(fig, "dataset_examples.png")
 
 
-def plot_model_comparison(cnn_acc):
-    path = OUT_DIR / "baseline_results.json"
-    if not path.exists():
-        return
-    base = json.loads(path.read_text())
-    names = list(base) + ["GestureNet CNN"]
-    accs = [base[k]["test_accuracy"] for k in base] + [cnn_acc]
-    fig, ax = plt.subplots(figsize=(7, 2.8))
-    colors = [MUTED] * len(base) + [BLUE]
-    bars = ax.barh(names, [a * 100 for a in accs], color=colors, height=0.55)
-    for b, a in zip(bars, accs):
-        ax.text(b.get_width() + 0.5, b.get_y() + b.get_height() / 2, f"{a:.1%}",
-                va="center", color=INK, fontsize=9)
-    ax.set_xlim(0, 105)
-    ax.set_xlabel("Test accuracy (%)", color=MUTED)
-    ax.set_title("Model comparison on the same test split", color=INK, loc="left", fontweight="bold")
-    fig.tight_layout()
-    fig.savefig(OUT_DIR / "model_comparison.png")
-    plt.close(fig)
+def plot_hog_example(X):
+    from skimage.color import rgb2gray
+    from skimage.feature import hog
+    gray = rgb2gray(X[0])
+    _, vis = hog(gray, orientations=9, pixels_per_cell=(8, 8), cells_per_block=(2, 2),
+                 visualize=True)
+    fig, axes = plt.subplots(1, 3, figsize=(7.5, 2.8))
+    for ax, im, t in zip(axes, [X[0], gray, vis], ["Original", "Grayscale", "HOG features"]):
+        ax.imshow(im, cmap=None if im.ndim == 3 else "gray"); ax.axis("off")
+        ax.set_title(t, fontsize=10, color=INK)
+    save(fig, "hog_visualisation.png")
 
 
 def main():
-    X, y = load_dataset()
-    _, _, (Xte, yte) = split_dataset(X, y)
-    model = keras.models.load_model(MODEL_DIR / "gesturenet.keras")
+    npz = np.load(OUT_DIR / "features.npz")
+    Xte_f, yte = load_split(npz, "test")
+    train_res = json.loads((OUT_DIR / "training_results.json").read_text())
+    final_name = train_res["_final_model"]
 
-    probs = model.predict(Xte, verbose=0)
-    pred = probs.argmax(axis=1)
-    acc = accuracy_score(yte, pred)
-    f1 = f1_score(yte, pred, average="macro")
-    cm = confusion_matrix(yte, pred)
-    report = classification_report(yte, pred, digits=4,
+    test, lines = {}, []
+    for name, fname in FILE_NAMES.items():
+        model = joblib.load(MODEL_DIR / f"{fname}.joblib")
+        pred = model.predict(Xte_f)
+        test[name] = {
+            "accuracy": round(float(accuracy_score(yte, pred)), 4),
+            "precision": round(float(precision_score(yte, pred, average="macro")), 4),
+            "recall": round(float(recall_score(yte, pred, average="macro")), 4),
+            "macro_f1": round(float(f1_score(yte, pred, average="macro")), 4),
+        }
+        lines.append(f"{name:22s} acc {test[name]['accuracy']:.4f}  "
+                     f"F1 {test[name]['macro_f1']:.4f}")
+        if name == final_name:
+            final_pred = pred
+    print("\n".join(lines))
+
+    cm = confusion_matrix(yte, final_pred)
+    report = classification_report(yte, final_pred, digits=4,
                                    target_names=[f"gesture_{i}" for i in range(10)])
-    print(f"Test accuracy: {acc:.4f}   Macro F1: {f1:.4f}\n")
-    print(report)
-
+    print(f"\nFinal model: {final_name}\n{report}")
     (OUT_DIR / "classification_report.txt").write_text(
-        f"Test accuracy: {acc:.4f}\nMacro F1: {f1:.4f}\n\n{report}")
-    with open(OUT_DIR / "test_metrics.json", "w") as f:
-        json.dump({"test_accuracy": round(acc, 4), "test_macro_f1": round(f1, 4),
-                   "test_samples": int(len(yte)),
-                   "params": int(model.count_params())}, f, indent=2)
+        "Test-set results for all models\n" + "\n".join(lines) +
+        f"\n\nFinal model: {final_name}\n\n{report}")
+    with open(OUT_DIR / "test_results.json", "w") as f:
+        json.dump(test, f, indent=2)
 
-    history_path = OUT_DIR / "history.json"
-    if history_path.exists():
-        plot_history(json.loads(history_path.read_text()))
-    plot_confusion(cm)
-    plot_samples(Xte, yte, pred, probs)
-    plot_dataset_overview(X, y)
-    plot_model_comparison(acc)
+    X, y = load_dataset()
+    _, _, (Xte, _) = split_dataset(X, y)
+    plot_model_comparison(test)
+    plot_cv(train_res)
+    plot_confusion(cm, f"{final_name} — test confusion matrix", "confusion_matrix.png")
+    plot_feature_study()
+    plot_samples(Xte, yte, final_pred)
+    plot_dataset_examples(X, y)
+    plot_hog_example(X)
     print("Figures saved to", OUT_DIR)
 
 

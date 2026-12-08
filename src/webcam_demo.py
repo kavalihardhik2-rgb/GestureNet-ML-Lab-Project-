@@ -1,32 +1,29 @@
-"""Real-time HCI demo: classify hand gestures from your webcam.
+"""Real-time HCI demo: classify hand gestures from your webcam with the final ML model.
 
-Hold your hand inside the green box against a plain background (the training
-images were taken that way). The predicted gesture and its mapped command are
-shown on screen. A command only "fires" after the same gesture is held steadily
-for STABLE_FRAMES frames with confidence >= CONF_THRESHOLD, which avoids
-flickering between classes.
+Hold your hand inside the green box against a plain, light background (the
+training images were taken that way). A command only "fires" after the same
+gesture is predicted for STABLE_FRAMES frames in a row with confidence >=
+CONF_THRESHOLD, which stops it flickering between classes.
 
 Usage:  python webcam_demo.py          (press q to quit)
-Requires: pip install opencv-python
 """
-import os
 from collections import deque
 
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-
 import cv2
+import joblib
 import numpy as np
-from tensorflow import keras
 
+import models  # noqa: F401  (silences a harmless scikit-learn FutureWarning)
 from config import GESTURE_ACTIONS, IMG_SIZE, MODEL_DIR
+from features import extract_one
 
-CONF_THRESHOLD = 0.80
-STABLE_FRAMES = 12
+CONF_THRESHOLD = 0.60
+STABLE_FRAMES = 10
 BOX = 300  # side of the square region of interest, in pixels
 
 
 def main():
-    model = keras.models.load_model(MODEL_DIR / "gesturenet.keras")
+    model = joblib.load(MODEL_DIR / "final_model.joblib")
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise SystemExit("Could not open webcam.")
@@ -42,14 +39,14 @@ def main():
         x0, y0 = w - BOX - 40, (h - BOX) // 2
         roi = frame[y0:y0 + BOX, x0:x0 + BOX]
 
-        rgb = cv2.cvtColor(roi, cv2.COLOR_BGR2RGB)
-        x = cv2.resize(rgb, (IMG_SIZE, IMG_SIZE)).astype(np.float32) / 255.0
-        probs = model.predict(x[None], verbose=0)[0]
+        rgb = cv2.cvtColor(cv2.resize(roi, (IMG_SIZE, IMG_SIZE)), cv2.COLOR_BGR2RGB)
+        feats = extract_one(rgb.astype(np.float32) / 255.0)[None, :]
+        probs = model.predict_proba(feats)[0]
         cls, conf = int(probs.argmax()), float(probs.max())
         recent.append(cls if conf >= CONF_THRESHOLD else -1)
 
-        stable = len(recent) == STABLE_FRAMES and len(set(recent)) == 1 and recent[0] != -1
-        if stable and cls != last_fired:
+        if len(recent) == STABLE_FRAMES and len(set(recent)) == 1 and recent[0] != -1 \
+                and cls != last_fired:
             last_fired = cls
             print("COMMAND:", GESTURE_ACTIONS[cls])  # hook real actions in here
 
@@ -59,7 +56,7 @@ def main():
         if last_fired is not None:
             cv2.putText(frame, GESTURE_ACTIONS[last_fired].split("->")[1].strip(),
                         (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 165, 255), 2)
-        cv2.imshow("GestureNet - press q to quit", frame)
+        cv2.imshow("GestureNet (ML) - press q to quit", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
 

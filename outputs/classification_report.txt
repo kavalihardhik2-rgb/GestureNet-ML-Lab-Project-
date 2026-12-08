@@ -1,19 +1,28 @@
-Test accuracy: 0.9968
-Macro F1: 0.9968
+Test-set results for all models
+Gaussian Naive Bayes   acc 0.6032  F1 0.6061
+K-Nearest Neighbours   acc 0.7710  F1 0.7752
+Decision Tree          acc 0.5129  F1 0.5148
+Random Forest          acc 0.7387  F1 0.7359
+Logistic Regression    acc 0.8484  F1 0.8490
+SVM (RBF kernel)       acc 0.9129  F1 0.9130
+XGBoost                acc 0.7742  F1 0.7719
+Soft-Voting Ensemble   acc 0.9065  F1 0.9074
+
+Final model: SVM (RBF kernel)
 
               precision    recall  f1-score   support
 
    gesture_0     1.0000    1.0000    1.0000        31
-   gesture_1     1.0000    1.0000    1.0000        31
-   gesture_2     1.0000    1.0000    1.0000        31
-   gesture_3     1.0000    1.0000    1.0000        31
-   gesture_4     1.0000    0.9677    0.9836        31
-   gesture_5     0.9688    1.0000    0.9841        31
-   gesture_6     1.0000    1.0000    1.0000        31
-   gesture_7     1.0000    1.0000    1.0000        31
-   gesture_8     1.0000    1.0000    1.0000        31
-   gesture_9     1.0000    1.0000    1.0000        31
+   gesture_1     0.9375    0.9677    0.9524        31
+   gesture_2     0.8750    0.9032    0.8889        31
+   gesture_3     1.0000    0.9355    0.9667        31
+   gesture_4     0.8750    0.9032    0.8889        31
+   gesture_5     0.9677    0.9677    0.9677        31
+   gesture_6     0.8065    0.8065    0.8065        31
+   gesture_7     0.8387    0.8387    0.8387        31
+   gesture_8     0.8667    0.8387    0.8525        31
+   gesture_9     0.9677    0.9677    0.9677        31
 
-    accuracy                         0.9968       310
-   macro avg     0.9969    0.9968    0.9968       310
-weighted avg     0.9969    0.9968    0.9968       310
+    accuracy                         0.9129       310
+   macro avg     0.9135    0.9129    0.9130       310
+weighted avg     0.9135    0.9129    0.9130       310

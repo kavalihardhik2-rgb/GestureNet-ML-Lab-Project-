@@ -1,7 +1,9 @@
-tensorflow>=2.15
 numpy
 pillow
-scikit-learn
+scipy
+scikit-learn>=1.4,<1.11
 scikit-image
+xgboost
+joblib
 matplotlib
 opencv-python   # only needed for webcam_demo.py
